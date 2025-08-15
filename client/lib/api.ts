@@ -4,6 +4,52 @@
 const LOCAL_API_BASE_URL = 'http://localhost:3001/api';
 const CATCAL_API_BASE_URL = 'http://localhost:8082/api/v1';
 
+// 图片URL处理函数
+export const getPreviewImageUrl = (path: string, width?: number, height?: number): string => {
+  if (!path || typeof path !== 'string') return '';
+  
+  // 检查是否是有效的图片文件
+  const allowedExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+  const extPattern = allowedExtensions.join('|');
+  const regex = new RegExp(`\\.(${extPattern})$`, 'i');
+  
+  if (!regex.test(path)) return '';
+  
+  // 构建完整的图片URL - 使用与API客户端相同的代理路径
+  let url = `/api/v1/file?path=${encodeURIComponent(path)}`;
+  if (width && height) {
+    url += `&width=${width}&height=${height}`;
+  }
+  
+  return url;
+};
+
+// 批量获取预览图片地址
+export const getPreviewImageUrls = (paths: string[], width?: number, height?: number): string[] => {
+  if (!Array.isArray(paths) || paths.length === 0) return [];
+  
+  return paths
+    .filter(path => path && typeof path === 'string')
+    .map(path => getPreviewImageUrl(path, width, height))
+    .filter(url => url !== '');
+};
+
+// 判断是否是图片文件
+export const isImageFile = (url: string): boolean => {
+  if (!url) return false;
+  const imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'];
+  const extension = url.split('.').pop()?.toLowerCase();
+  return extension ? imageExtensions.includes(extension) : false;
+};
+
+// 判断是否是视频文件
+export const isVideoFile = (url: string): boolean => {
+  if (!url) return false;
+  const videoExtensions = ['mp4', 'avi', 'mov', 'wmv', 'flv', 'webm'];
+  const extension = url.split('.').pop()?.toLowerCase();
+  return extension ? videoExtensions.includes(extension) : false;
+};
+
 // 后端响应格式
 export interface ApiResponse<T> {
   success: boolean;
@@ -626,3 +672,5 @@ class ApiClient {
 
 export const api = new ApiClient();
 export default api;
+
+

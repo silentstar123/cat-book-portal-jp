@@ -25,7 +25,7 @@ export function Navigation() {
     { href: "/staff", label: "スタッフ", icon: "👥" },
     // { href: "/encyclopedia", label: "猫百科", icon: "📚" },
     { href: "/forum", label: "ペット掲示板", icon: "💬" },
-    // { href: "/videos", label: "動画", icon: "🎬" },
+    { href: "/videos", label: "動画", icon: "🎬" },
     // { href: "/live", label: "ライブ", icon: "📺" },
     { href: "/contact", label: "お問い合わせ", icon: "📞" },
   ];

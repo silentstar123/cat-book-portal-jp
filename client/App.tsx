@@ -11,7 +11,8 @@ import Services from "./pages/Services";
 import Staff from "./pages/Staff";
 // import Encyclopedia from "./pages/Encyclopedia";
 import Forum from "./pages/Forum";
-// import Videos from "./pages/Videos";
+import Videos from "./pages/Videos";
+import VideoDetail from "./pages/VideoDetail";
 // import Live from "./pages/Live";
 import Contact from "./pages/Contact";
 import Booking from "./pages/Booking";
@@ -84,7 +85,8 @@ function AppContent() {
               <Route path="/staff" element={<Staff />} />
               {/* <Route path="/encyclopedia" element={<Encyclopedia />} /> */}
               <Route path="/forum" element={<Forum />} />
-              {/* <Route path="/videos" element={<Videos />} /> */}
+              <Route path="/videos" element={<Videos />} />
+              <Route path="/videos/:videoId" element={<VideoDetail />} />
               {/* <Route path="/live" element={<Live />} /> */}
               <Route path="/contact" element={<Contact />} />
               <Route path="/booking" element={<Booking />} />

@@ -1,4 +1,5 @@
-import { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -47,112 +48,108 @@ import {
   Camera,
   Star,
   Clock,
+  Loader2,
 } from "lucide-react";
+import { videoApi, Video as VideoType, VideoUploadRequest } from "../../shared/api";
+import { getPreviewImageUrl, isImageFile } from "@/lib/api";
+import { useAuth } from "@/contexts/AuthContext";
+import { AuthModal } from "@/components/AuthModal";
 
 export default function Videos() {
-  const [videos, setVideos] = useState([
-    {
-      id: 1,
-      title: "みーちゃんの朝のルーティン",
-      description:
-        "我が家のみーちゃんの可愛い朝の様子です。毎朝お気に入りの窓辺で日向ぼっこをしています。",
-      thumbnail: "🎬",
-      category: "daily",
-      duration: "2:34",
-      views: 1250,
-      likes: 89,
-      comments: 23,
-      uploadDate: "2024年1月15日",
-      uploader: {
-        name: "猫ママ太郎",
-        avatar: "👩",
-      },
-      tags: ["朝ルーティン", "日向ぼっこ", "可愛い"],
-      videoUrl: "sample-video-1.mp4",
-    },
-    {
-      id: 2,
-      title: "子猫の初めてのおもちゃ遊び",
-      description:
-        "生後3ヶ月の子猫ちゃんが初めてのおもちゃで遊んでいる様子です。とても活発で見ていて癒されます！",
-      thumbnail: "🎥",
-      category: "kitten",
-      duration: "4:12",
-      views: 2180,
-      likes: 156,
-      comments: 34,
-      uploadDate: "2024年1月12日",
-      uploader: {
-        name: "ねこ好きさん",
-        avatar: "😊",
-      },
-      tags: ["子猫", "おもちゃ", "遊び"],
-      videoUrl: "sample-video-2.mp4",
-    },
-    {
-      id: 3,
-      title: "猫の正しいブラッシング方法",
-      description:
-        "プロのグルーマーが教える、猫ちゃんの正しいブラッシング方法を詳しく解説します。",
-      thumbnail: "📹",
-      category: "care",
-      duration: "6:45",
-      views: 3450,
-      likes: 234,
-      comments: 67,
-      uploadDate: "2024年1月10日",
-      uploader: {
-        name: "プログルーマー田中",
-        avatar: "👨‍💼",
-      },
-      tags: ["ブラッシング", "ケア", "プロ技"],
-      videoUrl: "sample-video-3.mp4",
-    },
-    {
-      id: 4,
-      title: "多頭飼いの猫たちの仲良しタイム",
-      description:
-        "5匹の猫ちゃんたちが一緒にお昼寝している癒しの動画です。みんなで寄り添う姿がとても微笑ましいです。",
-      thumbnail: "🎞️",
-      category: "family",
-      duration: "3:28",
-      views: 1876,
-      likes: 178,
-      comments: 45,
-      uploadDate: "2024年1月8日",
-      uploader: {
-        name: "多頭飼い愛好家",
-        avatar: "🏠",
-      },
-      tags: ["多頭飼い", "お昼寝", "癒し"],
-      videoUrl: "sample-video-4.mp4",
-    },
-  ]);
-
+  const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
+  const [videos, setVideos] = useState<VideoType[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [sortBy, setSortBy] = useState("latest");
-  const [currentVideo, setCurrentVideo] = useState<number | null>(null);
-  const [likedVideos, setLikedVideos] = useState<number[]>([]);
+  const [currentVideo, setCurrentVideo] = useState<string | null>(null);
+  const [likedVideos, setLikedVideos] = useState<string[]>([]);
   const [uploadData, setUploadData] = useState({
     title: "",
     description: "",
-    category: "",
+    category: "video",
     tags: "",
   });
   const [uploadProgress, setUploadProgress] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const categories = [
-    { id: "all", name: "すべて", icon: "🎬", count: videos.length },
-    { id: "daily", name: "日常", icon: "🏠", count: 1 },
-    { id: "kitten", name: "子猫", icon: "🐱", count: 1 },
-    { id: "care", name: "ケア・しつけ", icon: "✨", count: 1 },
-    { id: "family", name: "多頭飼い", icon: "👨‍👩‍👧‍👦", count: 1 },
-    { id: "funny", name: "面白い", icon: "😸", count: 0 },
-    { id: "tutorial", name: "チュートリアル", icon: "📚", count: 0 },
+    { id: "all", name: "すべて", icon: "🎬" },
+    { id: "video", name: "動画", icon: "📹" },
+    { id: "daily", name: "日常", icon: "🏠" },
+    { id: "kitten", name: "子猫", icon: "🐱" },
+    { id: "care", name: "ケア・しつけ", icon: "✨" },
+    { id: "family", name: "多頭飼い", icon: "👨‍👩‍👧‍👦" },
+    { id: "funny", name: "面白い", icon: "😸" },
+    { id: "tutorial", name: "チュートリアル", icon: "📚" },
   ];
+
+  // 加载视频列表
+  const loadVideos = async () => {
+    try {
+      setLoading(true);
+      const response = await videoApi.getVideoList({
+        page: 1,
+        pageSize: 50,
+        category: selectedCategory === "all" ? "video" : selectedCategory,
+        search: searchTerm || undefined,
+        sortBy,
+      });
+
+      if (response.code === 200 && response.data) {
+        const videoList = response.data.rows || response.data.list || [];
+        // 转换数据结构，使其与用户端保持一致
+        const transformedVideos = videoList.map((post: any) => ({
+          id: post.postId || post.id,
+          title: post.title || '動画タイトル',
+          description: post.content || '動画の説明がありません',
+          category: post.category || 'video',
+          tags: post.tags || [],
+          uploader: {
+            name: post.author?.nickname || '投稿者',
+            avatar: post.author?.avatar?.path || post.author?.avatar || '👤'
+          },
+          uploadDate: post.createTime ? new Date(post.createTime).toLocaleDateString('ja-JP') : '最近',
+          views: post.viewCount || 0,
+          likes: post.likeCount || 0,
+          comments: post.commentCount || 0,
+          duration: '00:00',
+          // 根据videoId构建视频URL
+                           videoUrl: post.videoId ? videoApi.getVideoPlayUrl(post.videoId) : '',
+                 thumbnail: post.attachments && post.attachments.length > 0 
+                   ? getPreviewImageUrl(post.attachments[0].path) 
+                   : post.videoId ? videoApi.getVideoThumbnailUrl(post.videoId) : ''
+        }));
+        setVideos(transformedVideos);
+      } else {
+        console.error("加载视频失败:", response.message);
+        toast({
+          title: "エラー",
+          description: "動画の読み込みに失敗しました",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error("加载视频失败:", error);
+      toast({
+        title: "エラー",
+        description: "動画の読み込みに失敗しました",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // 初始加载
+  useEffect(() => {
+    if (isAuthenticated) {
+      loadVideos();
+    }
+  }, [selectedCategory, searchTerm, sortBy, isAuthenticated]);
 
   const filteredVideos = videos.filter((video) => {
     const matchesSearch =
@@ -166,21 +163,6 @@ export default function Videos() {
     return matchesSearch && matchesCategory;
   });
 
-  const sortedVideos = [...filteredVideos].sort((a, b) => {
-    switch (sortBy) {
-      case "latest":
-        return (
-          new Date(b.uploadDate).getTime() - new Date(a.uploadDate).getTime()
-        );
-      case "popular":
-        return b.views - a.views;
-      case "likes":
-        return b.likes - a.likes;
-      default:
-        return 0;
-    }
-  });
-
   const handleFileUpload = () => {
     fileInputRef.current?.click();
   };
@@ -188,110 +170,174 @@ export default function Videos() {
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-      // Simulate file upload
-      setIsUploading(true);
-      setUploadProgress(0);
-
-      const interval = setInterval(() => {
-        setUploadProgress((prev) => {
-          if (prev >= 100) {
-            clearInterval(interval);
-            setIsUploading(false);
-            toast({
-              title: "アップロード完了！",
-              description: "動画が正常にアップロードされました。",
-            });
-            return 100;
-          }
-          return prev + 10;
+      // 验证文件类型
+      const allowedTypes = ['video/mp4', 'video/avi', 'video/mov', 'video/wmv', 'video/flv', 'video/webm'];
+      if (!allowedTypes.includes(file.type)) {
+        toast({
+          title: "ファイル形式エラー",
+          description: "サポートされている動画形式を選択してください",
+          variant: "destructive",
         });
-      }, 200);
+        return;
+      }
+
+      // 验证文件大小 (100MB)
+      if (file.size > 100 * 1024 * 1024) {
+        toast({
+          title: "ファイルサイズエラー",
+          description: "ファイルサイズは100MB以下にしてください",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      setSelectedFile(file);
+      toast({
+        title: "ファイル選択完了",
+        description: `${file.name} が選択されました`,
+      });
     }
   };
 
-  const handleUploadSubmit = () => {
-    if (!uploadData.title || !uploadData.description || !uploadData.category) {
+  const handleUploadSubmit = async () => {
+    if (!selectedFile || !uploadData.title || !uploadData.description || !uploadData.category) {
       toast({
         title: "入力エラー",
-        description: "すべての���須項目を入力してください。",
+        description: "すべての必須項目を入力してください",
         variant: "destructive",
       });
       return;
     }
 
-    const newVideo = {
-      id: videos.length + 1,
-      title: uploadData.title,
-      description: uploadData.description,
-      thumbnail: "🎬",
-      category: uploadData.category,
-      duration: "0:00",
-      views: 0,
-      likes: 0,
-      comments: 0,
-      uploadDate: new Date().toLocaleDateString("ja-JP"),
-      uploader: {
-        name: "あなた",
-        avatar: "😊",
-      },
-      tags: uploadData.tags
-        .split(",")
-        .map((tag) => tag.trim())
-        .filter((tag) => tag),
-      videoUrl: "new-video.mp4",
-    };
+    try {
+      setIsUploading(true);
+      setUploadProgress(0);
 
-    setVideos((prev) => [newVideo, ...prev]);
-    setUploadData({ title: "", description: "", category: "", tags: "" });
-    toast({
-      title: "動画を投稿しました！",
-      description: "動画が正常に投稿されました。",
-    });
+      const uploadRequest: VideoUploadRequest = {
+        title: uploadData.title,
+        description: uploadData.description,
+        category: uploadData.category,
+        tags: uploadData.tags,
+      };
+
+      const response = await videoApi.uploadVideo(selectedFile, uploadRequest);
+
+      if (response.code === 200) {
+        toast({
+          title: "アップロード完了！",
+          description: "動画が正常にアップロードされました",
+        });
+        
+        // 重置表单
+        setUploadData({ title: "", description: "", category: "video", tags: "" });
+        setSelectedFile(null);
+        if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+        }
+        
+        // 重新加载视频列表
+        await loadVideos();
+      } else {
+        toast({
+          title: "アップロード失敗",
+          description: response.message || "動画のアップロードに失敗しました",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error("上传失败:", error);
+      toast({
+        title: "アップロード失敗",
+        description: "動画のアップロードに失敗しました",
+        variant: "destructive",
+      });
+    } finally {
+      setIsUploading(false);
+      setUploadProgress(0);
+    }
   };
 
-  const toggleLike = (videoId: number) => {
-    setLikedVideos((prev) =>
-      prev.includes(videoId)
-        ? prev.filter((id) => id !== videoId)
-        : [...prev, videoId],
-    );
+  const toggleLike = async (videoId: string) => {
+    try {
+      let response;
+      if (likedVideos.includes(videoId)) {
+        response = await videoApi.unlikeVideo(videoId);
+      } else {
+        response = await videoApi.likeVideo(videoId);
+      }
 
-    setVideos((prev) =>
-      prev.map((video) =>
-        video.id === videoId
-          ? {
-              ...video,
-              likes: likedVideos.includes(videoId)
-                ? video.likes - 1
-                : video.likes + 1,
-            }
-          : video,
-      ),
-    );
+      if (response.code === 200) {
+        setLikedVideos((prev) =>
+          prev.includes(videoId)
+            ? prev.filter((id) => id !== videoId)
+            : [...prev, videoId],
+        );
+
+        setVideos((prev) =>
+          prev.map((video) =>
+            video.id === videoId
+              ? {
+                  ...video,
+                  likes: likedVideos.includes(videoId)
+                    ? video.likes - 1
+                    : video.likes + 1,
+                }
+              : video,
+          ),
+        );
+      }
+    } catch (error) {
+      console.error("点赞操作失败:", error);
+      toast({
+        title: "エラー",
+        description: "いいねの操作に失敗しました",
+        variant: "destructive",
+      });
+    }
   };
 
-  const VideoPlayer = ({ video }: { video: (typeof videos)[0] }) => (
+  const VideoPlayer = ({ video }: { video: VideoType }) => (
     <div className="relative bg-black rounded-lg overflow-hidden">
       <div className="aspect-video flex items-center justify-center">
-        <div className="text-6xl">{video.thumbnail}</div>
+        {video.thumbnail ? (
+          <img 
+            src={video.thumbnail} 
+            alt={video.title}
+            className="w-full h-full object-cover"
+          />
+        ) : (
+          <div className="text-6xl">🎬</div>
+        )}
+        <div className="absolute inset-0 bg-black/20 flex items-center justify-center">
+          <Button
+            size="lg"
+            variant="ghost"
+            className="text-white hover:bg-white/20 rounded-full w-16 h-16"
+            onClick={() => setCurrentVideo(currentVideo === video.id ? null : video.id)}
+          >
+            {currentVideo === video.id ? (
+              <Pause className="h-8 w-8" />
+            ) : (
+              <Play className="h-8 w-8" />
+            )}
+          </Button>
+        </div>
       </div>
+      
+      {currentVideo === video.id && video.videoUrl && (
+        <div className="absolute inset-0">
+          <video
+            src={video.videoUrl}
+            className="w-full h-full object-cover"
+            controls
+            autoPlay
+          />
+        </div>
+      )}
+      
       <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-4">
         <div className="flex items-center justify-between text-white">
           <div className="flex items-center space-x-4">
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-white hover:bg-white/20"
-            >
-              <Play className="h-4 w-4" />
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-white hover:bg-white/20"
-            >
-              <Volume2 className="h-4 w-4" />
-            </Button>
             <span className="text-sm">{video.duration}</span>
           </div>
           <div className="flex items-center space-x-2">
@@ -300,14 +346,14 @@ export default function Videos() {
               variant="ghost"
               className="text-white hover:bg-white/20"
             >
-              <Share2 className="h-4 w-4" />
+              <Maximize className="h-4 w-4" />
             </Button>
             <Button
               size="sm"
               variant="ghost"
               className="text-white hover:bg-white/20"
             >
-              <Maximize className="h-4 w-4" />
+              <Share2 className="h-4 w-4" />
             </Button>
           </div>
         </div>
@@ -358,13 +404,14 @@ export default function Videos() {
               </Select>
             </div>
 
-            <Dialog>
-              <DialogTrigger asChild>
-                <Button className="bg-primary hover:bg-primary/90">
-                  <Upload className="mr-2 h-4 w-4" />
-                  動画をア���プロード
-                </Button>
-              </DialogTrigger>
+            {isAuthenticated && (
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button className="bg-primary hover:bg-primary/90">
+                    <Upload className="mr-2 h-4 w-4" />
+                    動画をアップロード
+                  </Button>
+                </DialogTrigger>
               <DialogContent className="max-w-2xl">
                 <DialogHeader>
                   <DialogTitle>動画をアップロード</DialogTitle>
@@ -485,6 +532,7 @@ export default function Videos() {
                 </div>
               </DialogContent>
             </Dialog>
+            )}
           </div>
 
           {/* Categories */}
@@ -501,16 +549,35 @@ export default function Videos() {
                 <span className="mr-2">{category.icon}</span>
                 {category.name}
                 <Badge variant="secondary" className="ml-2">
-                  {category.count}
+                  {videos.filter(v => v.category === category.id).length}
                 </Badge>
               </Button>
             ))}
           </div>
         </div>
 
+        {/* 未登录状态显示 */}
+        {!isAuthenticated && (
+          <div className="text-center py-12">
+            <Video className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+            <h3 className="text-lg font-semibold mb-2">ログインが必要です</h3>
+            <p className="text-muted-foreground mb-6">
+              動画を表示するにはログインしてください
+            </p>
+            <AuthModal>
+              <Button>ログイン</Button>
+            </AuthModal>
+          </div>
+        )}
+
         {/* Video Grid */}
         <div className="max-w-6xl mx-auto">
-          {currentVideo ? (
+          {!isAuthenticated ? null : loading ? (
+            <div className="text-center py-12">
+              <Loader2 className="h-12 w-12 text-primary animate-spin mx-auto mb-4" />
+              <p className="text-muted-foreground">動画を読み込み中...</p>
+            </div>
+          ) : currentVideo ? (
             /* Video Player View */
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
               <div className="lg:col-span-2">
@@ -602,7 +669,15 @@ export default function Videos() {
                       <CardContent className="p-3">
                         <div className="flex space-x-3">
                           <div className="w-24 h-16 bg-gray-100 rounded flex items-center justify-center text-2xl">
-                            {video.thumbnail}
+                            {video.thumbnail ? (
+                              <img 
+                                src={video.thumbnail} 
+                                alt={video.title}
+                                className="w-full h-full object-cover rounded"
+                              />
+                            ) : (
+                              <div className="text-2xl">🎬</div>
+                            )}
                           </div>
                           <div className="flex-1">
                             <h4 className="font-medium text-sm line-clamp-2 mb-1">
@@ -634,7 +709,7 @@ export default function Videos() {
             <>
               <div className="mb-6">
                 <p className="text-muted-foreground">
-                  {sortedVideos.length}本の動画
+                  {filteredVideos.length}本の動画
                   {searchTerm && (
                     <span className="ml-2">
                       「<strong>{searchTerm}</strong>」の検索結果
@@ -644,10 +719,11 @@ export default function Videos() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                {sortedVideos.map((video) => (
+                {filteredVideos.map((video) => (
                   <Card
                     key={video.id}
                     className="border hover:border-primary/50 transition-all duration-300 hover:shadow-lg group cursor-pointer"
+                    onClick={() => navigate(`/videos/${video.id}`)}
                   >
                     <CardContent className="p-0">
                       <div
@@ -655,7 +731,15 @@ export default function Videos() {
                         onClick={() => setCurrentVideo(video.id)}
                       >
                         <div className="aspect-video bg-gray-100 rounded-t-lg flex items-center justify-center text-4xl group-hover:bg-gray-200 transition-colors">
-                          {video.thumbnail}
+                          {video.thumbnail ? (
+                            <img 
+                              src={video.thumbnail} 
+                              alt={video.title}
+                              className="w-full h-full object-cover rounded"
+                            />
+                          ) : (
+                            <div className="text-4xl">🎬</div>
+                          )}
                         </div>
                         <div className="absolute bottom-2 right-2 bg-black/80 text-white text-xs px-2 py-1 rounded">
                           {video.duration}
@@ -672,7 +756,7 @@ export default function Videos() {
 
                         <div className="flex items-center space-x-2 mb-3">
                           <div className="w-6 h-6 bg-gradient-to-br from-primary/20 to-accent/20 rounded-full flex items-center justify-center text-xs">
-                            {video.uploader.avatar}
+                            {typeof video.uploader.avatar === 'string' ? video.uploader.avatar.charAt(0) : '👤'}
                           </div>
                           <span className="text-xs text-muted-foreground">
                             {video.uploader.name}
@@ -726,7 +810,7 @@ export default function Videos() {
                 ))}
               </div>
 
-              {sortedVideos.length === 0 && (
+              {filteredVideos.length === 0 && (
                 <div className="text-center py-12">
                   <Video className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
                   <h3 className="text-lg font-semibold mb-2">

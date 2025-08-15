@@ -31,7 +31,15 @@ import {
   MessageSquare,
   Calendar,
   User,
+  AlertCircle,
 } from "lucide-react";
+
+interface FormErrors {
+  name?: string;
+  email?: string;
+  serviceType?: string;
+  message?: string;
+}
 
 export default function Contact() {
   const [formData, setFormData] = useState({
@@ -43,25 +51,75 @@ export default function Contact() {
     message: "",
     preferredTime: "",
   });
+  const [errors, setErrors] = useState<FormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   const handleInputChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+    // 清除对应字段的错误
+    if (errors[field as keyof FormErrors]) {
+      setErrors((prev) => ({ ...prev, [field]: undefined }));
+    }
+  };
+
+  const validateForm = (): boolean => {
+    const newErrors: FormErrors = {};
+
+    // 验证姓名
+    if (!formData.name.trim()) {
+      newErrors.name = "お名前は必須です";
+    } else if (formData.name.trim().length > 100) {
+      newErrors.name = "お名前は100文字以内で入力してください";
+    }
+
+    // 验证邮箱
+    if (!formData.email.trim()) {
+      newErrors.email = "メールアドレスは必須です";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+      newErrors.email = "有効なメールアドレスを入力してください";
+    } else if (formData.email.trim().length > 255) {
+      newErrors.email = "メールアドレスは255文字以内で入力してください";
+    }
+
+    // 验证服务类型
+    if (!formData.serviceType) {
+      newErrors.serviceType = "お問い合わせ内容は必須です";
+    }
+
+    // 验证消息内容
+    if (!formData.message.trim()) {
+      newErrors.message = "詳細・ご質問は必須です";
+    } else if (formData.message.trim().length > 2000) {
+      newErrors.message = "詳細・ご質問は2000文字以内で入力してください";
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    if (!validateForm()) {
+      toast({
+        title: "入力エラー",
+        description: "必須項目を確認してください",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
       const response = await contactApi.submitContactForm({
-        name: formData.name,
-        email: formData.email,
-        phone: formData.phone,
+        name: formData.name.trim(),
+        email: formData.email.trim().toLowerCase(),
+        phone: formData.phone.trim(),
         serviceType: formData.serviceType,
-        petName: formData.petName,
-        message: formData.message,
+        petName: formData.petName.trim(),
+        message: formData.message.trim(),
         preferredTime: formData.preferredTime,
       });
 
@@ -71,15 +129,41 @@ export default function Contact() {
         title: "お問い合わせありがとうございます！",
         description: "24時間以内にご連絡いたします。",
       });
-    } catch (error) {
+    } catch (error: any) {
       console.error('Submit contact form error:', error);
       setIsSubmitting(false);
+      
+      let errorMessage = "お問い合わせの送信に失敗しました。もう一度お試しください。";
+      
+      // 尝试解析错误信息
+      if (error.message) {
+        if (error.message.includes("400")) {
+          errorMessage = "入力内容に問題があります。必須項目を確認してください。";
+        } else if (error.message.includes("500")) {
+          errorMessage = "サーバーエラーが発生しました。しばらく時間をおいて再度お試しください。";
+        }
+      }
+      
       toast({
         title: "送信エラー",
-        description: "お問い合わせの送信に失敗しました。もう一度お試しください。",
+        description: errorMessage,
         variant: "destructive",
       });
     }
+  };
+
+  const resetForm = () => {
+    setFormData({
+      name: "",
+      email: "",
+      phone: "",
+      serviceType: "",
+      petName: "",
+      message: "",
+      preferredTime: "",
+    });
+    setErrors({});
+    setSubmitted(false);
   };
 
   const serviceTypes = [
@@ -131,7 +215,7 @@ export default function Contact() {
             </Card>
 
             <div className="mt-8 space-x-4">
-              <Button onClick={() => setSubmitted(false)} variant="outline">
+              <Button onClick={resetForm} variant="outline">
                 新しいお問い合わせ
               </Button>
               <Button onClick={() => window.history.back()}>
@@ -276,7 +360,14 @@ export default function Contact() {
                           handleInputChange("name", e.target.value)
                         }
                         placeholder="山田太郎"
+                        className={errors.name ? "border-red-500" : ""}
                       />
+                      {errors.name && (
+                        <div className="flex items-center space-x-1 text-sm text-red-500">
+                          <AlertCircle className="h-4 w-4" />
+                          <span>{errors.name}</span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="space-y-2">
@@ -292,7 +383,14 @@ export default function Contact() {
                           handleInputChange("email", e.target.value)
                         }
                         placeholder="example@email.com"
+                        className={errors.email ? "border-red-500" : ""}
                       />
+                      {errors.email && (
+                        <div className="flex items-center space-x-1 text-sm text-red-500">
+                          <AlertCircle className="h-4 w-4" />
+                          <span>{errors.email}</span>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -334,7 +432,7 @@ export default function Contact() {
                         handleInputChange("serviceType", value)
                       }
                     >
-                      <SelectTrigger>
+                      <SelectTrigger className={errors.serviceType ? "border-red-500" : ""}>
                         <SelectValue placeholder="お問い合わせの種類を選択してください" />
                       </SelectTrigger>
                       <SelectContent>
@@ -345,6 +443,12 @@ export default function Contact() {
                         ))}
                       </SelectContent>
                     </Select>
+                    {errors.serviceType && (
+                      <div className="flex items-center space-x-1 text-sm text-red-500">
+                        <AlertCircle className="h-4 w-4" />
+                        <span>{errors.serviceType}</span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-2">
@@ -381,7 +485,14 @@ export default function Contact() {
                         handleInputChange("message", e.target.value)
                       }
                       placeholder="猫ちゃんの年齢、性格、特別な注意事項などをお聞かせください。また、ご質問やご不明な点がございましたら、お気軽にお書きください。"
+                      className={errors.message ? "border-red-500" : ""}
                     />
+                    {errors.message && (
+                      <div className="flex items-center space-x-1 text-sm text-red-500">
+                        <AlertCircle className="h-4 w-4" />
+                        <span>{errors.message}</span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="bg-cat-light/50 p-4 rounded-lg">

@@ -57,10 +57,9 @@ import {
   MapPin,
   Award,
   TrendingUp,
-  Video,
   Play,
 } from "lucide-react";
-import { api, CatcalPost, storage } from "@/lib/api";
+import { api, CatcalPost, storage, getPreviewImageUrl, isImageFile, isVideoFile } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { AuthModal } from "@/components/AuthModal";
 import { toast } from "@/components/ui/use-toast";
@@ -78,8 +77,7 @@ export default function Forum() {
   const [newPostTags, setNewPostTags] = useState<string[]>([]);
   const [newPostTagInput, setNewPostTagInput] = useState("");
   const [newPostImages, setNewPostImages] = useState<File[]>([]);
-  const [newPostVideo, setNewPostVideo] = useState<File | null>(null);
-  const [videoUploadProgress, setVideoUploadProgress] = useState(0);
+
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
@@ -102,14 +100,6 @@ export default function Forum() {
       description: "最新の投稿",
       channelId: "user",
       color: "bg-gray-100",
-    },
-    {
-      id: "video",
-      name: "動画",
-      icon: "🎬",
-      description: "動画関連の投稿",
-      channelId: "video",
-      color: "bg-red-100",
     },
     {
       id: "farm",
@@ -139,10 +129,6 @@ export default function Forum() {
         channelId = "user";
         myCity = false;
       } else if (currentTab === 1) {
-        // 動画 - 获取视频帖子
-        channelId = "video";
-        myCity = false;
-      } else if (currentTab === 2) {
         // 農場 - 获取农场帖子
         channelId = "farm";
         myCity = false;
@@ -220,38 +206,7 @@ export default function Forum() {
     setNewPostImages(newPostImages.filter((_, i) => i !== index));
   };
 
-  // 处理视频上传
-  const handleVideoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      // 检查文件类型
-      if (!file.type.startsWith('video/')) {
-        toast({
-          title: "ファイル形式エラー",
-          description: "動画ファイルを選択してください",
-          variant: "destructive",
-        });
-        return;
-      }
-      
-      // 检查文件大小（最大100MB）
-      if (file.size > 100 * 1024 * 1024) {
-        toast({
-          title: "ファイルサイズエラー",
-          description: "動画ファイルは100MB以下にしてください",
-          variant: "destructive",
-        });
-        return;
-      }
-      
-      setNewPostVideo(file);
-    }
-  };
 
-  // 删除视频
-  const removeVideo = () => {
-    setNewPostVideo(null);
-  };
 
   // 创建新帖子
   const createPost = async () => {
@@ -291,8 +246,7 @@ export default function Forum() {
         setNewPostCategory("user");
         setNewPostTags([]);
         setNewPostImages([]);
-        setNewPostVideo(null);
-        setVideoUploadProgress(0);
+
         loadPosts(1, false);
       } else {
         toast({
@@ -654,73 +608,7 @@ export default function Forum() {
                       </div>
                     </div>
 
-                    {/* 動画アップロード (動画カテゴリのみ) */}
-                    {newPostCategory === "video" && (
-                      <div className="space-y-2">
-                        <Label>動画 (最大100MB)</Label>
-                        {newPostVideo ? (
-                          <div className="relative bg-muted rounded-lg p-4">
-                            <div className="flex items-center space-x-3">
-                              <div className="p-2 bg-blue-100 rounded-lg">
-                                <Video className="h-6 w-6 text-blue-600" />
-                              </div>
-                              <div className="flex-1">
-                                <p className="font-medium">{newPostVideo.name}</p>
-                                <p className="text-sm text-muted-foreground">
-                                  {(newPostVideo.size / 1024 / 1024).toFixed(2)} MB
-                                </p>
-                                {videoUploadProgress > 0 && videoUploadProgress < 100 && (
-                                  <div className="mt-2">
-                                    <div className="w-full bg-gray-200 rounded-full h-2">
-                                      <div 
-                                        className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                                        style={{ width: `${videoUploadProgress}%` }}
-                                      />
-                                    </div>
-                                    <p className="text-xs text-muted-foreground mt-1">
-                                      アップロード中... {videoUploadProgress}%
-                                    </p>
-                                  </div>
-                                )}
-                              </div>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={removeVideo}
-                                className="text-red-500 hover:text-red-600"
-                              >
-                                <X className="h-4 w-4" />
-                              </Button>
-                            </div>
-                            <video
-                              src={URL.createObjectURL(newPostVideo)}
-                              className="w-full mt-3 rounded-lg"
-                              controls
-                              preload="metadata"
-                            />
-                          </div>
-                        ) : (
-                          <label className="block w-full aspect-video bg-muted rounded-lg border-2 border-dashed border-muted-foreground/25 flex items-center justify-center cursor-pointer hover:border-muted-foreground/50 transition-colors">
-                            <div className="text-center">
-                              <Video className="h-12 w-12 text-muted-foreground mx-auto mb-2" />
-                              <p className="text-sm font-medium text-muted-foreground">動画をアップロード</p>
-                              <p className="text-xs text-muted-foreground mt-1">
-                                MP4, AVI, MOV, WMV, FLV, WebM 形式
-                              </p>
-                              <p className="text-xs text-muted-foreground">
-                                最大100MB
-                              </p>
-                            </div>
-                            <input
-                              type="file"
-                              accept="video/*"
-                              onChange={handleVideoUpload}
-                              className="hidden"
-                            />
-                          </label>
-                        )}
-                      </div>
-                    )}
+
 
                     {/* 画像アップロード */}
                     <div className="space-y-2">
@@ -760,7 +648,7 @@ export default function Forum() {
                     </div>
 
                     {/* プレビュー */}
-                    {(newPostTitle || newPostContent || newPostVideo) && (
+                    {(newPostTitle || newPostContent) && (
                       <div className="space-y-2">
                         <Label>プレビュー</Label>
                         <Card className="p-4">
@@ -771,20 +659,7 @@ export default function Forum() {
                             {newPostContent && (
                               <p className="text-muted-foreground whitespace-pre-wrap">{newPostContent}</p>
                             )}
-                            {newPostVideo && (
-                              <div className="space-y-2">
-                                <div className="flex items-center space-x-2">
-                                  <Video className="h-4 w-4 text-blue-500" />
-                                  <span className="text-sm font-medium">動画</span>
-                                </div>
-                                <video
-                                  src={URL.createObjectURL(newPostVideo)}
-                                  className="w-full rounded-lg"
-                                  controls
-                                  preload="metadata"
-                                />
-                              </div>
-                            )}
+
                             {newPostTags.length > 0 && (
                               <div className="flex flex-wrap gap-1">
                                 {newPostTags.map((tag, index) => (
@@ -1009,46 +884,28 @@ export default function Forum() {
                                          {/* 動画と画像プレビュー */}
                      {post.attachments && post.attachments.length > 0 && (
                        <div className="space-y-2">
-                         {/* 動画プレビュー */}
-                         {post.attachments.filter(att => 
-                           att.path.match(/\.(mp4|avi|mov|wmv|flv|webm)$/i)
-                         ).slice(0, 1).map((video, index) => (
-                           <div key={`video-${index}`} className="relative aspect-video bg-muted rounded-lg overflow-hidden">
-                             <video
-                               src={video.path}
-                               className="w-full h-full object-cover"
-                               preload="metadata"
-                             />
-                             <div className="absolute inset-0 flex items-center justify-center bg-black/20">
-                               <Play className="h-8 w-8 text-white" />
-                             </div>
-                           </div>
-                         ))}
+
                          
                          {/* 画像プレビュー */}
-                         {post.attachments.filter(att => 
-                           !att.path.match(/\.(mp4|avi|mov|wmv|flv|webm)$/i)
-                         ).length > 0 && (
+                         {post.attachments.filter(att => isImageFile(att.path)).length > 0 && (
                            <div className="grid grid-cols-3 gap-2">
-                             {post.attachments.filter(att => 
-                               !att.path.match(/\.(mp4|avi|mov|wmv|flv|webm)$/i)
-                             ).slice(0, 3).map((attachment, index) => (
+                             {post.attachments.filter(att => isImageFile(att.path)).slice(0, 3).map((attachment, index) => (
                                <div key={`image-${index}`} className="aspect-square bg-muted rounded-lg overflow-hidden">
                                  <img 
-                                   src={attachment.path} 
+                                   src={getPreviewImageUrl(attachment.path)} 
                                    alt={`Attachment ${index + 1}`}
                                    className="w-full h-full object-cover hover:scale-105 transition-transform"
+                                   onError={(e) => {
+                                     console.error('图片加载失败:', attachment.path);
+                                     e.currentTarget.style.display = 'none';
+                                   }}
                                  />
                                </div>
                              ))}
-                             {post.attachments.filter(att => 
-                               !att.path.match(/\.(mp4|avi|mov|wmv|flv|webm)$/i)
-                             ).length > 3 && (
+                             {post.attachments.filter(att => isImageFile(att.path)).length > 3 && (
                                <div className="aspect-square bg-muted rounded-lg flex items-center justify-center">
                                  <span className="text-sm text-muted-foreground">
-                                   +{post.attachments.filter(att => 
-                                     !att.path.match(/\.(mp4|avi|mov|wmv|flv|webm)$/i)
-                                   ).length - 3}
+                                   +{post.attachments.filter(att => isImageFile(att.path)).length - 3}
                                  </span>
                                </div>
                              )}
@@ -1196,56 +1053,29 @@ export default function Forum() {
                   {/* 動画と画像 */}
                   {selectedPost.attachments && selectedPost.attachments.length > 0 && (
                     <div className="space-y-4">
-                      {/* 動画ファイル */}
-                      {selectedPost.attachments.filter(att => 
-                        att.path.match(/\.(mp4|avi|mov|wmv|flv|webm)$/i)
-                      ).map((video, index) => (
-                        <div key={`video-${index}`} className="w-full">
-                          <div className="flex items-center space-x-2 mb-2">
-                            <Video className="h-5 w-5 text-blue-500" />
-                            <span className="text-sm font-medium">動画 {index + 1}</span>
-                            <Badge variant="outline" className="text-xs">
-                              {video.path.split('.').pop()?.toUpperCase()}
-                            </Badge>
-                          </div>
-                          <div className="relative bg-black rounded-lg overflow-hidden">
-                            <video
-                              src={video.path}
-                              className="w-full aspect-video"
-                              controls
-                              preload="metadata"
-                              poster={video.path.replace(/\.(mp4|avi|mov|wmv|flv|webm)$/i, '.jpg')}
-                            />
-                            <div className="absolute top-2 right-2 bg-black/50 text-white text-xs px-2 py-1 rounded">
-                              全画面で再生
-                            </div>
-                          </div>
-                        </div>
-                      ))}
+
                       
                       {/* 画像ファイル */}
-                      {selectedPost.attachments.filter(att => 
-                        !att.path.match(/\.(mp4|avi|mov|wmv|flv|webm)$/i)
-                      ).length > 0 && (
+                      {selectedPost.attachments.filter(att => isImageFile(att.path)).length > 0 && (
                         <div>
                           <div className="flex items-center space-x-2 mb-2">
                             <ImageIcon className="h-5 w-5 text-green-500" />
                             <span className="text-sm font-medium">画像</span>
                             <Badge variant="outline" className="text-xs">
-                              {selectedPost.attachments.filter(att => 
-                                !att.path.match(/\.(mp4|avi|mov|wmv|flv|webm)$/i)
-                              ).length}枚
+                              {selectedPost.attachments.filter(att => isImageFile(att.path)).length}枚
                             </Badge>
                           </div>
                           <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                            {selectedPost.attachments.filter(att => 
-                              !att.path.match(/\.(mp4|avi|mov|wmv|flv|webm)$/i)
-                            ).map((attachment, index) => (
+                            {selectedPost.attachments.filter(att => isImageFile(att.path)).map((attachment, index) => (
                               <div key={`image-${index}`} className="aspect-square bg-muted rounded-lg overflow-hidden">
                                 <img 
-                                  src={attachment.path} 
+                                  src={getPreviewImageUrl(attachment.path)} 
                                   alt={`Attachment ${index + 1}`}
                                   className="w-full h-full object-cover hover:scale-105 transition-transform cursor-pointer"
+                                  onError={(e) => {
+                                    console.error('图片加载失败:', attachment.path);
+                                    e.currentTarget.style.display = 'none';
+                                  }}
                                 />
                               </div>
                             ))}
